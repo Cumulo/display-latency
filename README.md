@@ -2,7 +2,11 @@
 
 展示浏览器与原生服务之间的往返延迟。
 
-## Calcit 0.45.1 升级
+## Calcit 0.53.0 升级
+
+前端与原生服务需统一使用 Calcit / `@calcit/procs` 0.53.0 和 `deps.cirru` 所列正式依赖。部署前须在服务器准备对应工具链和原生模块，再按原流程重启服务；前后端路径、WebSocket 协议和账户存档保持不变。网络解码边界显式标记，旧可选值处理改用 `Option`。
+
+## 历史：Calcit 0.45.1 升级
 
 前端与原生服务使用 Calcit 0.45.1。升级现有实例时，按 `deps.cirru` 安装完整依赖图，
 重新构建前端并重启服务。现有 WebSocket 封包、账户存档和部署路径可继续使用。服务端依赖 WSS 0.2.47 与 Std 0.2.59。Cumulo Reel 0.3.13、WS-EDN 0.3.2 和 Recollect 0.3.14 等依赖按清单统一。
@@ -13,7 +17,7 @@
 
 ## 开发
 
-先安装正式 Calcit 0.45.1，并按 [Caps 官方说明](https://github.com/calcit-lang/caps)
+先安装正式 Calcit 0.53.0，并按 [Caps 官方说明](https://github.com/calcit-lang/caps)
 独立安装与 CI 一致的 Caps 0.1.2：`cargo install calcit-caps --version 0.1.2 --locked`。
 确认 `calcit` 与 `caps` 位于 PATH；Corepack/Yarn 不会安装 Caps。
 

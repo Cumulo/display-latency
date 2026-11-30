@@ -698,6 +698,7 @@
           :schema $ quote $ Fn Input
             -> $ Result Op String
             :generics Input
+            :open :decode
         'decode-client-op $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-client-op (tag data)
             try
@@ -881,6 +882,7 @@
           :schema $ quote $ Fn Input
             -> $ Result UiAction String
             :generics Input
+            :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |routes-concrete-router-actions)
             :code $ quote $ let
                 router $ struct-with app.schema/router $ :name :profile
@@ -925,7 +927,9 @@
             match input
               (:none) None
               (:some value)
-                if (nil? value) None value
+                match (nil->option value)
+                  (:none) None
+                  (:some present) present
           :examples $ []
           :schema $ quote $ Fn (Option Input) (-> Dynamic) (:generics Input)
         'parse-client-packet $ %{} 'CodeEntry (:doc |)
@@ -1030,6 +1034,7 @@
           :schema $ quote $ Fn Input
             -> $ Map Tag Dynamic
             :generics Input
+            :open :decode
         'session $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def session
             Session :user-id None :id None :nickname None :router router :messages $ {}
@@ -1066,6 +1071,7 @@
           :schema $ quote $ Fn Input
             -> $ Map Tag Dynamic
             :generics Input
+            :open :decode
         'user $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def user
             User :name | :id | :nickname None :avatar None :password |

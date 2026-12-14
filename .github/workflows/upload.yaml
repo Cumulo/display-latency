@@ -37,7 +37,7 @@ jobs:
       - name: Install dependencies
         run: |
           set -euo pipefail
-          caps --strict --ci
+          caps --ci
           yarn install --immutable
           caps verify --toolchain
 

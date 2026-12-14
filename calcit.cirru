@@ -592,7 +592,7 @@
           :examples $ []
           :schema $ quote EnumDef
         'OpWireData $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defunion OpWireData Tag String (List String) app.schema/Router (Option String)
+          :code $ quote $ defunion OpWireData Tag String (List String) (Map Tag OpWireData) (Option String)
           :examples $ []
           :schema $ quote UnionDef
         'Router $ %{} 'CodeEntry (:doc |)
@@ -945,9 +945,10 @@
                       edn-diff/twig-map-find entries $ edn-diff/TwigKey :tag |nickname
                       (:none) (Result :ok None)
                       (:some tv) (twig-opt-str-decode tv)
-                    router-res $ match (twig-get-field entries |router)
-                      (:err e) (Result :err e)
-                      (:ok rv) (decode-twig-router rv)
+                    router-res $ match
+                      edn-diff/twig-map-find entries $ edn-diff/TwigKey :tag |router
+                      (:none) (Result :ok router)
+                      (:some rv) (decode-twig-router rv)
                     msgs-res $ match
                       edn-diff/twig-map-find entries $ edn-diff/TwigKey :tag |messages
                       (:none)
@@ -1243,6 +1244,20 @@
               edn-diff/TwigEntry :key (edn-diff/TwigKey :tag |avatar) :val $ edn-diff/twig-opt-str $ :avatar u
           :examples $ []
           :schema $ quote $ Fn ClientUser (-> edn-diff/TwigVal)
+        'expect-no-payload $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn expect-no-payload (m op)
+            match
+              get m $ EdnValue :tag |data
+              (:none)
+                Result :ok $ ClientPacket :op op
+              (:some dv)
+                match dv
+                  (:nil)
+                    Result :ok $ ClientPacket :op op
+                  _ $ Result :err "|Unexpected payload for no-argument op"
+          :examples $ []
+          :schema $ quote $ Fn (Map EdnValue EdnValue) Op
+            -> $ Result ClientPacket String
         'op-wire $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn op-wire (op)
             match op
@@ -1265,7 +1280,8 @@
                 {} (:kind :op) (:op :user/sign-up)
                   :data $ [] username password
               (:router/change router)
-                {} (:kind :op) (:op :router/change) (:data router)
+                {} (:kind :op) (:op :router/change)
+                  :data $ router-wire router
               (:session/remove-message id)
                 {} (:kind :op) (:op :session/remove-message) (:data id)
           :examples $ []
@@ -1300,12 +1316,12 @@
                                   match ov
                                     (:tag op-name)
                                       match op-name
-                                        |session/connect $ Result :ok $ ClientPacket :op (Op :session/connect)
-                                        |session/disconnect $ Result :ok $ ClientPacket :op (Op :session/disconnect)
-                                        |user/log-out $ Result :ok $ ClientPacket :op (Op :user/log-out)
-                                        |effect/persist $ Result :ok $ ClientPacket :op (Op :effect/persist)
-                                        |reel/reset $ Result :ok $ ClientPacket :op (Op :reel/reset)
-                                        |reel/merge $ Result :ok $ ClientPacket :op (Op :reel/merge)
+                                        |session/connect $ expect-no-payload m $ Op :session/connect
+                                        |session/disconnect $ expect-no-payload m $ Op :session/disconnect
+                                        |user/log-out $ expect-no-payload m $ Op :user/log-out
+                                        |effect/persist $ expect-no-payload m $ Op :effect/persist
+                                        |reel/reset $ expect-no-payload m $ Op :reel/reset
+                                        |reel/merge $ expect-no-payload m $ Op :reel/merge
                                         |session/remove-message $ match
                                           get m $ EdnValue :tag |data
                                           (:some dv)
@@ -1395,67 +1411,70 @@
         'parse-database $ %{} 'CodeEntry
           :doc "|Read legacy or current stored EDN into Db. Rehydrate owned nominal payload prototypes while leaving opaque Router.data values untouched. Invalid data returns Err; callers must not silently replace existing storage."
           :code $ quote $ defn parse-database (text)
-            match (edn:parse text)
-              (:err e) (Result :err e)
-              (:ok v)
-                match v
-                  (:map m)
-                    let
-                        sessions-res $ match
-                          get m $ EdnValue :tag |sessions
-                          (:none)
-                            Result :ok $ {}
-                          (:some sv)
-                            match sv
-                              (:map sm)
-                                foldl (&map:to-list sm)
-                                  Result :ok $ {}
-                                  fn (acc-res pair)
-                                    match acc-res
-                                      (:err e) (Result :err e)
-                                      (:ok acc)
-                                        match (&list:nth pair 0)
-                                          (:number sid)
-                                            match
-                                              edn-diff/edn->twig-val $ &list:nth pair 1
-                                              (:err e) (Result :err e)
-                                              (:ok tv)
-                                                match (decode-twig-session tv)
+            match (try-parse-cirru-edn-as text app.schema/Db)
+              (:ok db) (Result :ok db)
+              (:err _)
+                match (edn:parse text)
+                  (:err e) (Result :err e)
+                  (:ok v)
+                    match v
+                      (:map m)
+                        let
+                            sessions-res $ match
+                              get m $ EdnValue :tag |sessions
+                              (:none)
+                                Result :ok $ {}
+                              (:some sv)
+                                match sv
+                                  (:map sm)
+                                    foldl (&map:to-list sm)
+                                      Result :ok $ {}
+                                      fn (acc-res pair)
+                                        match acc-res
+                                          (:err e) (Result :err e)
+                                          (:ok acc)
+                                            match (&list:nth pair 0)
+                                              (:number sid)
+                                                match
+                                                  edn-diff/edn->twig-val $ &list:nth pair 1
                                                   (:err e) (Result :err e)
-                                                  (:ok sess)
-                                                    Result :ok $ assoc acc sid sess
-                                          _ $ Result :err "|Expected numeric session id"
-                              _ $ Result :err "|Expected map for :sessions"
-                        users-res $ match
-                          get m $ EdnValue :tag |users
-                          (:none)
-                            Result :ok $ {}
-                          (:some uv)
-                            match uv
-                              (:map um)
-                                foldl (&map:to-list um)
-                                  Result :ok $ {}
-                                  fn (acc-res pair)
-                                    match acc-res
-                                      (:err e) (Result :err e)
-                                      (:ok acc)
-                                        match (&list:nth pair 0)
-                                          (:string uid)
-                                            match
-                                              decode-edn-user $ &list:nth pair 1
-                                              (:err e) (Result :err e)
-                                              (:ok u)
-                                                Result :ok $ assoc acc uid u
-                                          _ $ Result :err "|Expected string user id"
-                              _ $ Result :err "|Expected map for :users"
-                      match sessions-res
-                        (:err e) (Result :err e)
-                        (:ok sessions)
-                          match users-res
+                                                  (:ok tv)
+                                                    match (decode-twig-session tv)
+                                                      (:err e) (Result :err e)
+                                                      (:ok sess)
+                                                        Result :ok $ assoc acc sid sess
+                                              _ $ Result :err "|Expected numeric session id"
+                                  _ $ Result :err "|Expected map for :sessions"
+                            users-res $ match
+                              get m $ EdnValue :tag |users
+                              (:none)
+                                Result :ok $ {}
+                              (:some uv)
+                                match uv
+                                  (:map um)
+                                    foldl (&map:to-list um)
+                                      Result :ok $ {}
+                                      fn (acc-res pair)
+                                        match acc-res
+                                          (:err e) (Result :err e)
+                                          (:ok acc)
+                                            match (&list:nth pair 0)
+                                              (:string uid)
+                                                match
+                                                  decode-edn-user $ &list:nth pair 1
+                                                  (:err e) (Result :err e)
+                                                  (:ok u)
+                                                    Result :ok $ assoc acc uid u
+                                              _ $ Result :err "|Expected string user id"
+                                  _ $ Result :err "|Expected map for :users"
+                          match sessions-res
                             (:err e) (Result :err e)
-                            (:ok users)
-                              Result :ok $ Db :sessions sessions :users users
-                  _ $ Result :err "|Expected map for Db"
+                            (:ok sessions)
+                              match users-res
+                                (:err e) (Result :err e)
+                                (:ok users)
+                                  Result :ok $ Db :sessions sessions :users users
+                      _ $ Result :err "|Expected map for Db"
           :examples $ []
           :schema $ quote $ Fn String
             -> $ Result Db String
@@ -1508,6 +1527,23 @@
             Router :name :home :title None :data None :router None
           :examples $ []
           :schema $ quote Router
+        'router-wire $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn router-wire (r)
+            let
+                m0 $ assert-type
+                  {} $ :name $ :name r
+                  Map Tag OpWireData
+                m1 $ match (:title r)
+                  (:some t) (assoc m0 :title t)
+                  (:none) m0
+                m2 $ match (:router r)
+                  (:some sub)
+                    assoc m1 :router $ router-wire sub
+                  (:none) m1
+              , m2
+          :examples $ []
+          :schema $ quote $ Fn Router
+            -> $ Map Tag OpWireData
         'session $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def session
             Session :user-id None :id None :nickname None :router router :messages $ {}

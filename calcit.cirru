@@ -47,7 +47,7 @@
                       str $ :port config/site
                       , value
                 opened $ fn (event) (simulate-login!) (on-open) &unit
-                closed $ fn (event) (stop-test-loop!) (reset! *store None) (println "|Lost connection!") &unit
+                closed $ fn (event) (stop-test-loop!) (reset! *store None) (println "|Lost connection!") (render-app!)
                 received $ fn (data)
                   match (schema/decode-server-packet data)
                     (:err detail) (println "|Rejected server packet:" detail)
@@ -59,7 +59,7 @@
             , &unit
           :examples $ []
           :schema $ quote $ Fn
-            Fn (-> Unit) (:features :state)
+            Fn (-> Unit) (:features :io :state)
             -> Unit
             :features :io :state
         'dispatch! $ %{} 'CodeEntry (:doc |)
@@ -70,7 +70,7 @@
               (:connect) (connect! start-test-loop!)
               (:clear)
                 reset! *records $ {}
-            , &unit
+            render-app!
           :examples $ []
           :schema $ quote $ Fn schema/UiAction (-> Unit) (:features :io :state)
         'main! $ %{} 'CodeEntry (:doc |)
@@ -78,17 +78,7 @@
             println "|Running mode:" $ if config/dev? |dev |release
             render-app!
             connect! $ fn () $ start-test-loop!
-            add-watch! *store :changes $ fn (current previous)
-              hint-fn $ Fn (Option schema/ClientStore) (Option schema/ClientStore) (-> Unit)
-              render-app!
-            add-watch! *login-state :changes $ fn (current previous)
-              hint-fn $ Fn schema/LoginState schema/LoginState $ -> Unit
-              render-app!
-            add-watch! *records :changes $ fn (current previous)
-              hint-fn $ Fn (Map String schema/LatencyRecord) (Map String schema/LatencyRecord) (-> Unit)
-              render-app!
             on-page-touch $ fn ()
-              hint-fn $ Fn $ -> Unit
               when (.none? @*store) (connect! start-test-loop!)
               , &unit
             println "|App started!"
@@ -112,14 +102,14 @@
                   (:err detail) (println "|Rejected store patch:" detail)
               (:ping id)
                 swap! *records $ fn (records)
-                  hint-fn $ Fn (Map String schema/LatencyRecord)
+                  fn-type $ Fn (Map String schema/LatencyRecord)
                     -> $ Map String schema/LatencyRecord
                   match (get records id)
                     (:none) records
                     (:some record)
                       .assoc records id $ struct-with record $ :finish-time
                         Some $ checked-now-ms
-            , &unit
+            render-app!
           :examples $ []
           :schema $ quote $ Fn schema/ServerPacket (-> Unit) (:features :io :state)
         'reload! $ %{} 'CodeEntry (:doc |)
@@ -129,11 +119,8 @@
         'render-app! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn render-app! ()
             render-with! (mount-target)
-              fn ()
-                hint-fn $ Fn $ -> respo.schema/Component
-                comp-container @*login-state @*records @*store
+              fn () $ comp-container @*login-state @*records @*store
               fn (value)
-                hint-fn $ Fn *dispatch-op $ -> Unit
                 match (schema/decode-ui-action value)
                   (:err detail) (println "|Rejected UI action:" detail)
                   (:ok action) (dispatch! action)
@@ -166,7 +153,6 @@
           :code $ quote $ defn start-test-loop! () (stop-test-loop!)
             reset! *ping-timer $ Some $ browser/set-interval!
               fn ()
-                hint-fn $ Fn $ -> Unit
                 when
                   and
                     = (browser/visibility-state) (browser/VisibilityState :visible)
@@ -178,11 +164,11 @@
                       fn (current key value) (.assoc current key value)
                       , id record
                     ws-send! $ {} (:kind :ping) (:op :effect/ping) (:data id)
-                , &unit
+                render-app!
               , 2000
             , &unit
           :examples $ []
-          :schema $ quote $ Fn (-> Unit) (:features :state)
+          :schema $ quote $ Fn (-> Unit) (:features :io :state)
         'stop-test-loop! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn stop-test-loop! ()
             match @*ping-timer
@@ -237,14 +223,14 @@
                       filter-map-kv
                         :messages $ :session store
                         fn (id message)
-                          hint-fn $ Fn String schema/Message $ ->
+                          fn-type $ Fn String schema/Message $ ->
                             MapEntryDecision String $ Map Tag String
                           MapEntryDecision :keep id $ {}
                             :id $ :id message
                             :text $ :text message
                       {}
                       fn (info d!)
-                        hint-fn $ Fn (Map Tag respo-message.schema/MessageField)
+                        fn-type $ Fn (Map Tag respo-message.schema/MessageField)
                           Fn schema/UiAction $ -> Unit
                           -> Unit
                         d! $ schema/UiAction :server $ schema/Op :session/remove-message
@@ -266,10 +252,8 @@
                   {} (:padding 16) (:max-width 320)
                 -> records (.distinct-values) (.to-list)
                   .sort-by $ fn (record)
-                    hint-fn $ Fn schema/LatencyRecord $ -> Number
                     negate $ :start-time record
                   .map $ fn (record)
-                    hint-fn $ Fn schema/LatencyRecord $ -> respo.schema/ChildPair
                     keyed-element (:id record)
                       div ({})
                         <>
@@ -288,7 +272,7 @@
                 {} $ :style $ {} (:padding 16)
                 button $ {} (:style ui/button) (:inner-text |Reset)
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn schema/UiAction $ -> Unit
                       -> Unit
                     d! $ schema/UiAction :clear
@@ -311,7 +295,7 @@
                 {}
                   :style $ {} (:cursor :pointer) (:line-height |32px)
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn schema/UiAction $ -> Unit
                       -> Unit
                     d! $ schema/UiAction :connect
@@ -356,7 +340,7 @@
                       :value $ :username state
                       :style ui/input
                       :on-input $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn schema/UiAction $ -> Unit
                           -> Unit
                         d! $ schema/UiAction :login-state $ struct-with state
@@ -367,7 +351,7 @@
                       :value $ :password state
                       :style ui/input
                       :on-input $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn schema/UiAction $ -> Unit
                           -> Unit
                         d! $ schema/UiAction :login-state $ struct-with state
@@ -391,9 +375,6 @@
         'on-submit $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-submit (username password signup?)
             fn (e dispatch!)
-              hint-fn $ Fn respo.schema/RespoEvent
-                Fn schema/UiAction $ -> Unit
-                -> Unit
               dispatch! $ if signup?
                 schema/UiAction :server $ schema/Op :user/sign-up username password
                 schema/UiAction :server $ schema/Op :user/log-in username password
@@ -427,7 +408,7 @@
               div
                 {}
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn schema/UiAction $ -> Unit
                       -> Unit
                     d! $ schema/UiAction :server $ schema/Op :router/change
@@ -438,7 +419,7 @@
                 {}
                   :style $ {} $ :cursor |pointer
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn schema/UiAction $ -> Unit
                       -> Unit
                     d! $ schema/UiAction :server $ schema/Op :router/change
@@ -476,9 +457,6 @@
                   {} $ :style ui/row
                   -> members (.to-list)
                     .map $ fn (entry)
-                      hint-fn $ Fn
-                        Tuple Number $ Option String
-                        -> respo.schema/ChildPair
                       keyed-element (nth entry 0)
                         div
                           {} $ :style $ {} (:padding "|0 8px")
@@ -492,7 +470,7 @@
                   {}
                     :style $ merge ui/button
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn schema/UiAction $ -> Unit
                         -> Unit
                       let
@@ -506,7 +484,7 @@
                   {}
                     :style $ merge ui/button $ {} (:color :red) (:border-color :red)
                     :on-click $ fn (e dispatch!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn schema/UiAction $ -> Unit
                         -> Unit
                       dispatch! $ schema/UiAction :server $ schema/Op :user/log-out
@@ -641,7 +619,7 @@
           :tests $ [] $ %{} 'TestEntry (:name |roundtrips-initial-and-profile-wire-patches)
             :code $ quote $ let
                 receive $ fn (store text)
-                  hint-fn $ Fn (Option ClientStore) String $ -> (Result ClientStore String)
+                  fn-type $ Fn (Option ClientStore) String $ -> (Result ClientStore String)
                   match (edn:parse text)
                     (:err detail) (Result :err detail)
                     (:ok edn-val)
@@ -1088,13 +1066,13 @@
                       (:server op)
                         .map (decode-action-op op)
                           fn (op)
-                            hint-fn $ Fn Op $ -> UiAction
+                            fn-type $ Fn Op $ -> UiAction
                             UiAction :server op
                       _ $ try-decode-map-as value 'app.schema/UiAction
                     if (= definition Op)
                       .map (decode-action-op value)
                         fn (op)
-                          hint-fn $ Fn Op $ -> UiAction
+                          fn-type $ Fn Op $ -> UiAction
                           UiAction :server op
                       Result :err "|Unknown UI action enum"
               Result :err "|Expected an action enum"
@@ -1651,7 +1629,7 @@
           :code $ quote $ defn get-backup-path! ()
             let
                 now $ extract-time $ get-time!
-              join-path calcit-dirname |backups
+              join-path $ [] calcit-dirname |backups
                 str $ .unwrap $ get now :month
                 str
                   .unwrap $ get now :day
@@ -1744,7 +1722,6 @@
             wss-serve!
               {} $ :port port
               fn (event)
-                hint-fn $ Fn wss.core/WssEvent $ -> Unit
                 match event
                   (:connect sid)
                     do
@@ -1781,7 +1758,6 @@
                 reel-length $ .len $ :records reel
                 complete? $ ref true
               wss-each! $ fn (sid)
-                hint-fn $ Fn Number $ -> Unit
                 match
                   get (:sessions db) sid
                   (:none) &unit
@@ -1868,15 +1844,13 @@
         'twig-members $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn twig-members (sessions users)
             filter-map-kv sessions $ fn (sid session)
-              hint-fn $ Fn Number schema/Session $ ->
+              fn-type $ Fn Number schema/Session $ ->
                 MapEntryDecision Number $ Option String
               MapEntryDecision :keep sid $ match (:user-id session)
                 (:none) None
                 (:some id)
                   .map (get users id)
-                    fn (user)
-                      hint-fn $ Fn schema/User $ -> String
-                      :name user
+                    fn (user) (:name user)
           :examples $ []
           :schema $ quote $ Fn (Map Number schema/Session) (Map String schema/User)
             -> $ Map Number $ Option String
@@ -2022,7 +1996,6 @@
                     find
                       .to-list $ .distinct-values $ :users db
                       fn (user)
-                        hint-fn $ Fn app.schema/User $ -> Bool
                         = username $ :name user
                     (:none)
                       struct-with db $ :sessions $ .assoc (:sessions db) sid
@@ -2061,7 +2034,6 @@
                     .some? $ find
                       .to-list $ .distinct-values $ :users db
                       fn (user)
-                        hint-fn $ Fn app.schema/User $ -> Bool
                         = username $ :name user
                     struct-with db $ :sessions $ .assoc (:sessions db) sid
                       struct-with session $ :messages $ .assoc (:messages session) op-id

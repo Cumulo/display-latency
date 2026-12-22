@@ -1822,7 +1822,7 @@
                     .len $ :sessions db
                     , :color (rand-hex-color!) :reel-length reel-length
           :examples $ []
-          :schema $ quote $ Fn schema/Db schema/Session Number (-> schema/ClientStore)
+          :schema $ quote $ Fn schema/Db schema/Session Number (-> schema/ClientStore) (:features :io)
           :tests $ [] $ %{} 'TestEntry (:name |publishes-account-without-password)
             :code $ quote $ let
                 db $ app.updater/updater

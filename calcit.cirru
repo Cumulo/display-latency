@@ -3,11 +3,11 @@
   :about "|Machine-generated snapshot. Do not edit directly — changes will be overwritten. Use `calcit query` to inspect and `calcit edit`/`calcit tree` to modify. Run `calcit docs agents --contract` before mutations; use `--full` for first orientation or changed contract digest. Manual edits must follow format and schema conventions, then run `calcit edit format`."
   :package |app
   :entries $ {}
-    :default $ {} (:init-fn 'app.client/main!) (:mode :js) (:reload-fn 'app.client/reload!) (:target :browser)
-      :modules $ [] |respo.calcit/ |recollect/ |respo-ui.calcit/ |ws-edn.calcit/ |cumulo-util.calcit/ |respo-message.calcit/ |cumulo-reel.calcit/ |js-ffi/
+    :default $ {} (:init-fn 'app.client/main!) (:reload-fn 'app.client/reload!) (:target :browser)
+      :modules $ []
       :type-slots $ {} $ :dispatch-op 'app.schema/UiAction
-    :server $ {} (:init-fn 'app.server/main!) (:mode :native) (:reload-fn 'app.server/reload!) (:target :native)
-      :modules $ [] |recollect/ |cumulo-util.calcit/ |cumulo-reel.calcit/ |calcit-wss/ |calcit.std/
+    :server $ {} (:init-fn 'app.server/main!) (:reload-fn 'app.server/reload!) (:target :native)
+      :modules $ []
       :type-slots $ {} $ :dispatch-op 'app.schema/UiAction
   :files $ {}
     'app.client $ %{} 'FileEntry
@@ -989,15 +989,7 @@
           :code $ quote $ defn decode-ui-action (value)
             if (enum? value)
               match (enum-definition value)
-                (:none)
-                  match value
-                    (:reel/reset)
-                      Result :ok $ UiAction :server $ Op :reel/reset
-                    (:reel/merge)
-                      Result :ok $ UiAction :server $ Op :reel/merge
-                    (:effect/persist)
-                      Result :ok $ UiAction :server $ Op :effect/persist
-                    _ $ Result :err "|Unknown UI action"
+                (:none) (Result :err "|Unknown UI action")
                 (:some definition)
                   if (= definition UiAction)
                     match value
@@ -1012,7 +1004,16 @@
                         fn (op)
                           fn-type $ Fn Op $ -> UiAction
                           UiAction :server op
-                      Result :err "|Unknown UI action enum"
+                      if (= definition reel-schema/Op)
+                        match value
+                          (:reel/reset)
+                            Result :ok $ UiAction :server $ Op :reel/reset
+                          (:reel/merge)
+                            Result :ok $ UiAction :server $ Op :reel/merge
+                          (:effect/persist)
+                            Result :ok $ UiAction :server $ Op :effect/persist
+                          _ $ Result :err "|Unknown reel action"
+                        Result :err "|Unknown UI action enum"
               Result :err "|Expected an action enum"
           :schema $ quote $ Fn Input
             -> $ Result UiAction String
@@ -1027,7 +1028,7 @@
               assert= (Result :ok action) (decode-ui-action action)
               assert=
                 Result :ok $ UiAction :server $ Op :reel/reset
-                decode-ui-action $ :: :reel/reset
+                decode-ui-action $ reel-schema/Op :reel/reset
             :tags $ #{} :client :server
         'encode-db-edn $ %{} 'CodeEntry
           :code $ quote $ defn encode-db-edn (db)
@@ -1493,7 +1494,7 @@
             User :name | :id | :nickname None :avatar None :password |
           :schema $ quote User
       :ns $ %{} 'NsEntry $ :code
-        quote $ ns app.schema $ :require (recollect.edn-diff :as edn-diff)
+        quote $ ns app.schema $ :require (recollect.edn-diff :as edn-diff) (cumulo-reel.schema :as reel-schema)
     'app.server $ %{} 'FileEntry
       :defs $ {}
         '*client-caches $ %{} 'CodeEntry

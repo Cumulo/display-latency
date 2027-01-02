@@ -16,7 +16,7 @@
   "author": "jiyinyiyong",
   "license": "MIT",
   "dependencies": {
-    "@calcit/procs": "0.80.7",
+    "@calcit/procs": "0.86.0",
     "bottom-tip": "0.1.5"
   },
   "devDependencies": {
